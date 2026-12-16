@@ -9,7 +9,7 @@ import (
 	"io"
 	"net"
 	"os"
-	"path"
+	"path/filepath"
 	"strings"
 )
 
@@ -93,8 +93,8 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) {
 	var buffer [32768]byte
 	var accumulator uint64 = 0
 
-	filename := path.Base(path.Clean(metadata.Name))
-	filePath := path.Join(dest, filename)
+	fileName := filepath.Base(filepath.Clean(metadata.Name))
+	filePath := filepath.Join(dest, fileName)
 
 	tempFile, err := os.CreateTemp(dest, "")
 	if err != nil {
@@ -105,11 +105,7 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) {
 	success := false
 	defer func() {
 		if !success {
-			err := tempFile.Close()
-			if err != nil {
-				fmt.Println("Error: ", err)
-				return
-			}
+			_ = tempFile.Close()
 
 			err2 := os.Remove(tempFile.Name())
 			if err2 != nil {
@@ -119,7 +115,7 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) {
 	}()
 
 	for accumulator < metadata.FileSize {
-		n, err := conn.Read(buffer[:])
+		n, err := conn.Read(buffer[:metadata.FileSize-accumulator])
 		if err != nil {
 			fmt.Println("Error: ", err)
 			return
@@ -143,43 +139,57 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) {
 	exists, err4 := fileExists(filePath)
 	if err4 != nil {
 		fmt.Println("Error: ", err4)
+		return
 	}
 
+	var finalPath string
+
 	if !exists {
-		err := os.Rename(tempFile.Name(), filePath)
+		finalPath = filePath
+	} else {
+		nextPath, err := nextAvailablePath(filePath)
 		if err != nil {
 			fmt.Println("Error: ", err)
 			return
 		}
-	} else {
-		dir := path.Dir(filePath)
-		ext := path.Ext(filePath)
-		base := strings.TrimSuffix(path.Base(filePath), ext)
 
-		for n := 1; ; n++ {
-			candidate := path.Join(dir, fmt.Sprintf("%s (%d)%s", base, n, ext))
+		finalPath = nextPath
+	}
 
-			exists, err := fileExists(candidate)
-			if err != nil {
-				fmt.Println("Error: ", err)
-				return
-			}
-
-			if !exists {
-				err := os.Rename(tempFile.Name(), candidate)
-				if err != nil {
-					fmt.Println("Error: ", err)
-					return
-				}
-
-				break
-			}
-		}
+	err = os.Rename(tempFile.Name(), finalPath)
+	if err != nil {
+		fmt.Println("Error: ", err)
+		return
 	}
 
 	success = true
 
-	fmt.Println("File received successfully in ", filePath)
+	fmt.Println("File received successfully in ", finalPath)
+}
+
+func nextAvailablePath(fullPath string) (string, error) {
+	_, err := os.Stat(fullPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return fullPath, nil
+	}
+	if err != nil {
+		return "", err
+	}
+
+	dir := filepath.Dir(fullPath)
+	ext := filepath.Ext(fullPath)
+	base := strings.TrimSuffix(filepath.Base(fullPath), ext)
+
+	for n := 1; ; n++ {
+		candidate := filepath.Join(dir, fmt.Sprintf("%s (%d)%s", base, n, ext))
+		_, err := os.Stat(candidate)
+		if errors.Is(err, os.ErrNotExist) {
+			return candidate, nil
+		}
+		if err != nil {
+			return "", err
+		}
+	}
 }
 
 func fileExists(path string) (bool, error) {
