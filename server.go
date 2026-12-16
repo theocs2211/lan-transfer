@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"io"
 	"net"
@@ -38,18 +39,29 @@ func processConnection(conn net.Conn) {
 		}
 	}()
 
-	var data [11]byte
+	var expectedMagicBytes [11]byte
 
-	_, err := io.ReadFull(conn, data[:])
+	_, err := io.ReadFull(conn, expectedMagicBytes[:])
 	if err != nil {
 		fmt.Println("Error: ", err)
 		return
 	}
 
-	if !bytes.Equal(magicBytes, data[:]) {
+	if !bytes.Equal(magicBytes, expectedMagicBytes[:]) {
 		fmt.Println("Error: Invalid protocol signature.")
 		return
 	}
-
 	fmt.Println("Valid LANTRANSFER connection.")
+
+	var JSONSizeBytes [4]byte
+
+	_, err1 := io.ReadFull(conn, JSONSizeBytes[:])
+	if err1 != nil {
+		fmt.Println("Error: ", err1)
+		return
+	}
+
+	JSONSize := binary.BigEndian.Uint32(JSONSizeBytes[:])
+
+	fmt.Println("JSON size recived: ", JSONSize)
 }
