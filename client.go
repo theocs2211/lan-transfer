@@ -13,7 +13,7 @@ func send(address string) {
 		os.Exit(1)
 	}
 
-	_, err2 := conn.Write([]byte("Hello!"))
+	_, err2 := conn.Write([]byte("LANTRANSFER"))
 	if err2 != nil {
 		fmt.Println("Error: ", err2)
 		os.Exit(1)

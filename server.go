@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"net"
 	"os"
 )
@@ -20,22 +22,34 @@ func receive() {
 			continue
 		}
 
-		data := make([]byte, 10)
-
-		n, err2 := conn.Read(data[:])
-		if err2 != nil {
-			fmt.Println("Error: ", err2)
-			continue
-		}
-
-		for i := range n {
-			fmt.Print(string(data[i]))
-		}
-		fmt.Println("")
-
-		err3 := conn.Close()
-		if err3 != nil {
-			fmt.Println("Error: ", err3)
-		}
+		processConnection(conn)
 	}
+}
+
+const protocolName = "LANTRANSFER"
+
+var magicBytes = []byte(protocolName)
+
+func processConnection(conn net.Conn) {
+	defer func() {
+		err := conn.Close()
+		if err != nil {
+			fmt.Println("Error: ", err)
+		}
+	}()
+
+	var data [11]byte
+
+	_, err := io.ReadFull(conn, data[:])
+	if err != nil {
+		fmt.Println("Error: ", err)
+		return
+	}
+
+	if !bytes.Equal(magicBytes, data[:]) {
+		fmt.Println("Error: Invalid protocol signature.")
+		return
+	}
+
+	fmt.Println("Valid LANTRANSFER connection.")
 }
