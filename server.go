@@ -84,17 +84,37 @@ func processConnection(conn net.Conn, dest string) {
 	}
 	fmt.Println("JSON received successfully: ", metadata)
 
+	receiveFile(dest, metadata, conn)
+}
+
+func receiveFile(dest string, metadata FileMetadata, conn net.Conn) {
 	var buffer [32768]byte
 	var accumulator uint64 = 0
 
 	filename := path.Base(path.Clean(metadata.Name))
 	filepath := path.Join(dest, filename)
 
-	file, err4 := os.Create(filepath)
-	if err4 != nil {
-		fmt.Println("Error: ", err4)
+	tempFile, err := os.CreateTemp(dest, "")
+	if err != nil {
+		fmt.Println("Error: ", err)
 		return
 	}
+
+	success := false
+	defer func() {
+		if !success {
+			err := tempFile.Close()
+			if err != nil {
+				fmt.Println("Error: ", err)
+				return
+			}
+
+			err2 := os.Remove(tempFile.Name())
+			if err2 != nil {
+				fmt.Println("Error: ", err2)
+			}
+		}
+	}()
 
 	for accumulator < metadata.FileSize {
 		n, err := conn.Read(buffer[:])
@@ -103,7 +123,7 @@ func processConnection(conn net.Conn, dest string) {
 			return
 		}
 
-		_, err2 := io.Copy(file, bytes.NewReader(buffer[:n]))
+		_, err2 := io.Copy(tempFile, bytes.NewReader(buffer[:n]))
 		if err2 != nil {
 			fmt.Println("Error: ", err2)
 			return
@@ -111,6 +131,20 @@ func processConnection(conn net.Conn, dest string) {
 
 		accumulator += uint64(n)
 	}
+
+	err3 := tempFile.Close()
+	if err3 != nil {
+		fmt.Println("Error: ", err3)
+		return
+	}
+
+	err2 := os.Rename(tempFile.Name(), filepath)
+	if err2 != nil {
+		fmt.Println("Error: ", err2)
+		return
+	}
+
+	success = true
 
 	fmt.Println("File received successfully in ", filepath)
 }
