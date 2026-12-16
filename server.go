@@ -83,7 +83,19 @@ func processConnection(conn net.Conn, dest string) error {
 	}
 	fmt.Println("JSON received successfully: ", metadata)
 
-	return receiveFile(dest, metadata, conn)
+	ack := byte(0x00)
+
+	err4 := receiveFile(dest, metadata, conn)
+	if err4 == nil {
+		ack = 0x01
+	}
+
+	_, err5 := conn.Write([]byte{ack})
+	if err5 != nil {
+		return errors.Join(err4, err5)
+	}
+
+	return err4
 }
 
 func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
@@ -108,7 +120,14 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
 	}()
 
 	for accumulator < metadata.FileSize {
-		n, err := conn.Read(buffer[:metadata.FileSize-accumulator])
+		var bufferLimit int
+		if metadata.FileSize-accumulator < 32768 {
+			bufferLimit = int(metadata.FileSize - accumulator)
+		} else {
+			bufferLimit = 32768
+		}
+
+		n, err := conn.Read(buffer[:bufferLimit])
 		if err != nil {
 			return err
 		}

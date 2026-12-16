@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -68,7 +69,24 @@ func send(address, filePath string) error {
 	if err8 != nil {
 		return err8
 	}
-	fmt.Println("File sent")
+
+	var ack [1]byte
+
+	_, err9 := conn.Read(ack[:])
+	if err9 != nil {
+		return err9
+	}
+
+	switch ack[0] {
+	case 0x00:
+		ErrTransferRejected := errors.New("server failed to receive the file")
+		return ErrTransferRejected
+	case 0x01:
+		fmt.Println("file successfully received by server")
+	default:
+		ErrInvalidACK := errors.New("invalid acknowledgment code")
+		return ErrInvalidACK
+	}
 
 	return nil
 }
