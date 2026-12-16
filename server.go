@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"os"
 	"path"
+	"strings"
 )
 
 func receive(dest string) {
@@ -92,7 +94,7 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) {
 	var accumulator uint64 = 0
 
 	filename := path.Base(path.Clean(metadata.Name))
-	filepath := path.Join(dest, filename)
+	filePath := path.Join(dest, filename)
 
 	tempFile, err := os.CreateTemp(dest, "")
 	if err != nil {
@@ -138,13 +140,55 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) {
 		return
 	}
 
-	err2 := os.Rename(tempFile.Name(), filepath)
-	if err2 != nil {
-		fmt.Println("Error: ", err2)
-		return
+	exists, err4 := fileExists(filePath)
+	if err4 != nil {
+		fmt.Println("Error: ", err4)
+	}
+
+	if !exists {
+		err := os.Rename(tempFile.Name(), filePath)
+		if err != nil {
+			fmt.Println("Error: ", err)
+			return
+		}
+	} else {
+		dir := path.Dir(filePath)
+		ext := path.Ext(filePath)
+		base := strings.TrimSuffix(path.Base(filePath), ext)
+
+		for n := 1; ; n++ {
+			candidate := path.Join(dir, fmt.Sprintf("%s (%d)%s", base, n, ext))
+
+			exists, err := fileExists(candidate)
+			if err != nil {
+				fmt.Println("Error: ", err)
+				return
+			}
+
+			if !exists {
+				err := os.Rename(tempFile.Name(), candidate)
+				if err != nil {
+					fmt.Println("Error: ", err)
+					return
+				}
+
+				break
+			}
+		}
 	}
 
 	success = true
 
-	fmt.Println("File received successfully in ", filepath)
+	fmt.Println("File received successfully in ", filePath)
+}
+
+func fileExists(path string) (bool, error) {
+	_, err := os.Stat(path)
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return false, err
 }
