@@ -10,42 +10,18 @@ import (
 	"os"
 )
 
-func send(address, filePath string) {
-	conn, err := net.Dial("tcp", address)
+func send(address, filePath string) error {
+	file, err := os.Open(filePath)
 	if err != nil {
-		fmt.Println("Error: ", err)
-		os.Exit(1)
+		return err
 	}
 	defer func() {
-		err := conn.Close()
-		if err != nil {
-			fmt.Println("Error: ", err)
-		}
+		_ = file.Close()
 	}()
 
-	_, err2 := io.WriteString(conn, protocolName)
+	fileStat, err2 := file.Stat()
 	if err2 != nil {
-		fmt.Println("Error: ", err2)
-		os.Exit(1)
-	}
-
-	file, err3 := os.Open(filePath)
-	if err3 != nil {
-		fmt.Println("Error: ", err3)
-		os.Exit(1)
-	}
-	defer func() {
-		err := file.Close()
-		if err != nil {
-			fmt.Println("Error: ", err)
-			os.Exit(1)
-		}
-	}()
-
-	fileStat, err4 := file.Stat()
-	if err4 != nil {
-		fmt.Println("Error: ", err4)
-		os.Exit(1)
+		return err2
 	}
 
 	metadata := FileMetadata{
@@ -53,10 +29,22 @@ func send(address, filePath string) {
 		FileSize: uint64(fileStat.Size()),
 	}
 
+	conn, err3 := net.Dial("tcp", address)
+	if err3 != nil {
+		return err3
+	}
+	defer func() {
+		_ = conn.Close()
+	}()
+
+	_, err4 := io.WriteString(conn, protocolName)
+	if err4 != nil {
+		return err4
+	}
+
 	JSONBytes, err5 := json.Marshal(metadata)
 	if err5 != nil {
-		fmt.Println("Error: ", err5)
-		os.Exit(1)
+		return err5
 	}
 
 	JSONSize := uint32(len(JSONBytes))
@@ -66,22 +54,21 @@ func send(address, filePath string) {
 
 	_, err6 := io.Copy(conn, bytes.NewReader(JSONSizeBytes[:]))
 	if err6 != nil {
-		fmt.Println("Error: ", err6)
-		os.Exit(1)
+		return err6
 	}
 
 	_, err7 := io.Copy(conn, bytes.NewReader(JSONBytes))
 	if err7 != nil {
-		fmt.Println("Error: ", err7)
-		os.Exit(1)
+		return err7
 	}
 
 	fmt.Println("Mensage sent")
 
 	_, err8 := io.Copy(conn, file)
 	if err8 != nil {
-		fmt.Println("Error: ", err8)
-		os.Exit(1)
+		return err8
 	}
 	fmt.Println("File sent")
+
+	return nil
 }
