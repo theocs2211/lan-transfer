@@ -77,4 +77,11 @@ func send(address, filePath string) {
 	}
 
 	fmt.Println("Mensage sent")
+
+	_, err8 := io.Copy(conn, file)
+	if err8 != nil {
+		fmt.Println("Error: ", err8)
+		os.Exit(1)
+	}
+	fmt.Println("File sent")
 }

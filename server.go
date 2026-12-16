@@ -8,9 +8,10 @@ import (
 	"io"
 	"net"
 	"os"
+	"path"
 )
 
-func receive() {
+func receive(dest string) {
 	ln, err := net.Listen("tcp", ":8080")
 	if err != nil {
 		fmt.Println("Error: ", err)
@@ -24,7 +25,7 @@ func receive() {
 			continue
 		}
 
-		processConnection(conn)
+		processConnection(conn, dest)
 	}
 }
 
@@ -32,7 +33,7 @@ const protocolName = "LANTRANSFER"
 
 var magicBytes = []byte(protocolName)
 
-func processConnection(conn net.Conn) {
+func processConnection(conn net.Conn, dest string) {
 	defer func() {
 		err := conn.Close()
 		if err != nil {
@@ -64,7 +65,7 @@ func processConnection(conn net.Conn) {
 
 	JSONSize := binary.BigEndian.Uint32(JSONSizeBytes[:])
 
-	fmt.Println("JSON size recived: ", JSONSize)
+	fmt.Println("JSON size received: ", JSONSize)
 
 	JSONBytes := make([]byte, JSONSize)
 
@@ -81,6 +82,35 @@ func processConnection(conn net.Conn) {
 		fmt.Println("Error: ", err3)
 		return
 	}
-
 	fmt.Println("JSON received successfully: ", metadata)
+
+	var buffer [32768]byte
+	var accumulator uint64 = 0
+
+	filename := path.Base(path.Clean(metadata.Name))
+	filepath := path.Join(dest, filename)
+
+	file, err4 := os.Create(filepath)
+	if err4 != nil {
+		fmt.Println("Error: ", err4)
+		return
+	}
+
+	for accumulator < metadata.FileSize {
+		n, err := conn.Read(buffer[:])
+		if err != nil {
+			fmt.Println("Error: ", err)
+			return
+		}
+
+		_, err2 := io.Copy(file, bytes.NewReader(buffer[:n]))
+		if err2 != nil {
+			fmt.Println("Error: ", err2)
+			return
+		}
+
+		accumulator += uint64(n)
+	}
+
+	fmt.Println("File received successfully in ", filepath)
 }
