@@ -13,21 +13,22 @@ import (
 	"strings"
 )
 
-func receive(dest string) {
+func receive(dest string) error {
 	ln, err := net.Listen("tcp", ":8080")
 	if err != nil {
-		fmt.Println("Error: ", err)
-		os.Exit(1)
+		return err
 	}
 
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
-			fmt.Println("Error: ", err)
 			continue
 		}
 
-		processConnection(conn, dest)
+		err = processConnection(conn, dest)
+		if err != nil {
+			fmt.Println("Error: ", err)
+		}
 	}
 }
 
@@ -35,7 +36,7 @@ const protocolName = "LANTRANSFER"
 
 var magicBytes = []byte(protocolName)
 
-func processConnection(conn net.Conn, dest string) {
+func processConnection(conn net.Conn, dest string) error {
 	defer func() {
 		err := conn.Close()
 		if err != nil {
@@ -47,13 +48,12 @@ func processConnection(conn net.Conn, dest string) {
 
 	_, err := io.ReadFull(conn, expectedMagicBytes[:])
 	if err != nil {
-		fmt.Println("Error: ", err)
-		return
+		return err
 	}
 
 	if !bytes.Equal(magicBytes, expectedMagicBytes[:]) {
-		fmt.Println("Error: Invalid protocol signature.")
-		return
+		ErrInvalidMagicBytes := errors.New("invalid protocol signature")
+		return ErrInvalidMagicBytes
 	}
 	fmt.Println("Valid LANTRANSFER connection.")
 
@@ -61,8 +61,7 @@ func processConnection(conn net.Conn, dest string) {
 
 	_, err1 := io.ReadFull(conn, JSONSizeBytes[:])
 	if err1 != nil {
-		fmt.Println("Error: ", err1)
-		return
+		return err1
 	}
 
 	JSONSize := binary.BigEndian.Uint32(JSONSizeBytes[:])
@@ -73,23 +72,21 @@ func processConnection(conn net.Conn, dest string) {
 
 	_, err2 := io.ReadFull(conn, JSONBytes)
 	if err2 != nil {
-		fmt.Println("Error: ", err2)
-		return
+		return err2
 	}
 
 	var metadata FileMetadata
 
 	err3 := json.Unmarshal(JSONBytes, &metadata)
 	if err3 != nil {
-		fmt.Println("Error: ", err3)
-		return
+		return err3
 	}
 	fmt.Println("JSON received successfully: ", metadata)
 
-	receiveFile(dest, metadata, conn)
+	return receiveFile(dest, metadata, conn)
 }
 
-func receiveFile(dest string, metadata FileMetadata, conn net.Conn) {
+func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
 	var buffer [32768]byte
 	var accumulator uint64 = 0
 
@@ -98,8 +95,7 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) {
 
 	tempFile, err := os.CreateTemp(dest, "")
 	if err != nil {
-		fmt.Println("Error: ", err)
-		return
+		return err
 	}
 
 	success := false
@@ -107,24 +103,19 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) {
 		if !success {
 			_ = tempFile.Close()
 
-			err2 := os.Remove(tempFile.Name())
-			if err2 != nil {
-				fmt.Println("Error: ", err2)
-			}
+			_ = os.Remove(tempFile.Name())
 		}
 	}()
 
 	for accumulator < metadata.FileSize {
 		n, err := conn.Read(buffer[:metadata.FileSize-accumulator])
 		if err != nil {
-			fmt.Println("Error: ", err)
-			return
+			return err
 		}
 
 		_, err2 := io.Copy(tempFile, bytes.NewReader(buffer[:n]))
 		if err2 != nil {
-			fmt.Println("Error: ", err2)
-			return
+			return err2
 		}
 
 		accumulator += uint64(n)
@@ -132,14 +123,12 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) {
 
 	err3 := tempFile.Close()
 	if err3 != nil {
-		fmt.Println("Error: ", err3)
-		return
+		return err3
 	}
 
 	exists, err4 := fileExists(filePath)
 	if err4 != nil {
-		fmt.Println("Error: ", err4)
-		return
+		return err4
 	}
 
 	var finalPath string
@@ -149,8 +138,7 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) {
 	} else {
 		nextPath, err := nextAvailablePath(filePath)
 		if err != nil {
-			fmt.Println("Error: ", err)
-			return
+			return err
 		}
 
 		finalPath = nextPath
@@ -158,13 +146,15 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) {
 
 	err = os.Rename(tempFile.Name(), finalPath)
 	if err != nil {
-		fmt.Println("Error: ", err)
-		return
+		return err
 	}
 
 	success = true
 
 	fmt.Println("File received successfully in ", finalPath)
+	fmt.Println("")
+
+	return nil
 }
 
 func nextAvailablePath(fullPath string) (string, error) {

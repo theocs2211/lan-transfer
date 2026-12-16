@@ -17,13 +17,23 @@ func main() {
 			fmt.Println("Error: Missing required argument <destination> for 'receive'.\n\nUsage:\n   app receive <destination>")
 			os.Exit(1)
 		}
-		receive(os.Args[2])
+
+		err := receive(os.Args[2])
+		if err != nil {
+			fmt.Println("Error: ", err)
+			os.Exit(1)
+		}
 	case "send":
 		if len(os.Args) < 4 {
 			fmt.Println("Error: Missing required arguments <ip> <file path> for 'send'.\n\nUsage:\n   app send <ip> <file path>")
 			os.Exit(1)
 		}
-		send(os.Args[2], os.Args[3])
+
+		err := send(os.Args[2], os.Args[3])
+		if err != nil {
+			fmt.Println("Error: ", err)
+			os.Exit(1)
+		}
 	default:
 		fmt.Println("Error: Invalid command specified.\n\nUsage:\n   app receive\n   app send <ip>")
 		os.Exit(1)
