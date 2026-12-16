@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -64,4 +65,22 @@ func processConnection(conn net.Conn) {
 	JSONSize := binary.BigEndian.Uint32(JSONSizeBytes[:])
 
 	fmt.Println("JSON size recived: ", JSONSize)
+
+	JSONBytes := make([]byte, JSONSize)
+
+	_, err2 := io.ReadFull(conn, JSONBytes)
+	if err2 != nil {
+		fmt.Println("Error: ", err2)
+		return
+	}
+
+	var metadata FileMetadata
+
+	err3 := json.Unmarshal(JSONBytes, &metadata)
+	if err3 != nil {
+		fmt.Println("Error: ", err3)
+		return
+	}
+
+	fmt.Println("JSON received successfully: ", metadata)
 }
