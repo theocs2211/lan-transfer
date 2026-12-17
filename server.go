@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -28,6 +29,7 @@ func receive(dest string) error {
 		err = processConnection(conn, dest)
 		if err != nil {
 			fmt.Println("Error: ", err)
+			fmt.Println()
 		}
 	}
 }
@@ -59,9 +61,9 @@ func processConnection(conn net.Conn, dest string) error {
 
 	var JSONSizeBytes [4]byte
 
-	_, err1 := io.ReadFull(conn, JSONSizeBytes[:])
-	if err1 != nil {
-		return err1
+	_, err = io.ReadFull(conn, JSONSizeBytes[:])
+	if err != nil {
+		return err
 	}
 
 	JSONSize := binary.BigEndian.Uint32(JSONSizeBytes[:])
@@ -70,32 +72,32 @@ func processConnection(conn net.Conn, dest string) error {
 
 	JSONBytes := make([]byte, JSONSize)
 
-	_, err2 := io.ReadFull(conn, JSONBytes)
-	if err2 != nil {
-		return err2
+	_, err = io.ReadFull(conn, JSONBytes)
+	if err != nil {
+		return err
 	}
 
 	var metadata FileMetadata
 
-	err3 := json.Unmarshal(JSONBytes, &metadata)
-	if err3 != nil {
-		return err3
+	err = json.Unmarshal(JSONBytes, &metadata)
+	if err != nil {
+		return err
 	}
 	fmt.Println("JSON received successfully: ", metadata)
 
 	ack := byte(0x00)
 
-	err4 := receiveFile(dest, metadata, conn)
-	if err4 == nil {
+	err1 := receiveFile(dest, metadata, conn)
+	if err1 == nil {
 		ack = 0x01
 	}
 
-	_, err5 := conn.Write([]byte{ack})
-	if err5 != nil {
-		return errors.Join(err4, err5)
+	_, err = conn.Write([]byte{ack})
+	if err != nil {
+		return errors.Join(err, err1)
 	}
 
-	return err4
+	return err1
 }
 
 func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
@@ -119,6 +121,8 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
 		}
 	}()
 
+	hash := sha256.New()
+
 	for accumulator < metadata.FileSize {
 		var bufferLimit int
 		if metadata.FileSize-accumulator < 32768 {
@@ -132,7 +136,9 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
 			return err
 		}
 
-		_, err2 := io.Copy(tempFile, bytes.NewReader(buffer[:n]))
+		writers := io.MultiWriter(tempFile, hash)
+
+		_, err2 := io.Copy(writers, bytes.NewReader(buffer[:n]))
 		if err2 != nil {
 			return err2
 		}
@@ -143,6 +149,19 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
 	err3 := tempFile.Close()
 	if err3 != nil {
 		return err3
+	}
+
+	localFileHash := hash.Sum(nil)
+
+	var remoteFileHash [32]byte
+	_, err = conn.Read(remoteFileHash[:32])
+	if err != nil {
+		return err
+	}
+
+	if !bytes.Equal(localFileHash, remoteFileHash[:]) {
+		ErrHashMismatch := errors.New("file hash mismatch")
+		return ErrHashMismatch
 	}
 
 	exists, err4 := fileExists(filePath)

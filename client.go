@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -65,16 +66,25 @@ func send(address, filePath string) error {
 
 	fmt.Println("Mensage sent")
 
-	_, err8 := io.Copy(conn, file)
+	hash := sha256.New()
+	writers := io.MultiWriter(conn, hash)
+
+	_, err8 := io.Copy(writers, file)
 	if err8 != nil {
 		return err8
 	}
 
-	var ack [1]byte
-
-	_, err9 := conn.Read(ack[:])
+	_, err9 := io.Copy(conn, bytes.NewReader(hash.Sum(nil)))
 	if err9 != nil {
 		return err9
+	}
+	fmt.Println("Hash sent")
+
+	var ack [1]byte
+
+	_, err10 := conn.Read(ack[:])
+	if err10 != nil {
+		return err10
 	}
 
 	switch ack[0] {
