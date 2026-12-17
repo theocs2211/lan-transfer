@@ -57,7 +57,6 @@ func processConnection(conn net.Conn, dest string) error {
 		ErrInvalidMagicBytes := errors.New("invalid protocol signature")
 		return ErrInvalidMagicBytes
 	}
-	fmt.Println("Valid LANTRANSFER connection.")
 
 	var JSONSizeBytes [4]byte
 
@@ -72,8 +71,6 @@ func processConnection(conn net.Conn, dest string) error {
 		ErrJSONTooLarge := errors.New("JSON metadata exceeds maximum allowed size")
 		return ErrJSONTooLarge
 	}
-
-	fmt.Println("JSON size received: ", JSONSize)
 
 	JSONBytes := make([]byte, JSONSize)
 
@@ -106,8 +103,6 @@ func processConnection(conn net.Conn, dest string) error {
 		return ErrInvalidFileName
 	}
 
-	fmt.Println("JSON received successfully: ", metadata)
-
 	ack := byte(0x00)
 
 	err1 := receiveFile(dest, metadata, conn)
@@ -124,8 +119,7 @@ func processConnection(conn net.Conn, dest string) error {
 }
 
 func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
-	fileName := filepath.Base(metadata.Name)
-	filePath := filepath.Join(dest, fileName)
+	filePath := filepath.Join(dest, metadata.Name)
 
 	tempFile, err := os.CreateTemp(dest, "")
 	if err != nil {
@@ -145,6 +139,13 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
 	var buffer [32768]byte
 	var accumulator uint64 = 0
 
+	progressDisplay := NewProgressDisplay()
+	progressWriter := NewProgressWriter(metadata.FileSize, tempFile, *progressDisplay)
+
+	if metadata.FileSize == 0 {
+		progressDisplay.DisplayProgreess(100)
+	}
+
 	for accumulator < metadata.FileSize {
 		bufferLimit := min(metadata.FileSize-accumulator, 32768)
 
@@ -153,7 +154,7 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
 			return err
 		}
 
-		writers := io.MultiWriter(tempFile, hash)
+		writers := io.MultiWriter(progressWriter, hash)
 
 		_, err2 := io.Copy(writers, bytes.NewReader(buffer[:n]))
 		if err2 != nil {
@@ -206,7 +207,7 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
 
 	success = true
 
-	fmt.Println("File received successfully in ", finalPath)
+	fmt.Println("File received successfully in", finalPath)
 	fmt.Println("")
 
 	return nil

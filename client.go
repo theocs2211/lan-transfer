@@ -64,10 +64,15 @@ func send(address, filePath string) error {
 		return err7
 	}
 
-	fmt.Println("Mensage sent")
-
 	hash := sha256.New()
-	writers := io.MultiWriter(conn, hash)
+	progressDisplay := NewProgressDisplay()
+	progressWriter := NewProgressWriter(metadata.FileSize, conn, *progressDisplay)
+
+	if metadata.FileSize == 0 {
+		progressDisplay.DisplayProgreess(100)
+	}
+
+	writers := io.MultiWriter(progressWriter, hash)
 
 	_, err8 := io.Copy(writers, file)
 	if err8 != nil {
@@ -78,7 +83,6 @@ func send(address, filePath string) error {
 	if err9 != nil {
 		return err9
 	}
-	fmt.Println("Hash sent")
 
 	var ack [1]byte
 

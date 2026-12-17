@@ -1,17 +1,21 @@
 package main
 
-import "io"
+import (
+	"io"
+)
 
 type ProgressWriter struct {
 	size    uint64
 	b       io.Writer
 	written uint64
+	display ProgressDisplay
 }
 
-func NewProgressWriter(size uint64, b io.Writer) *ProgressWriter {
+func NewProgressWriter(size uint64, b io.Writer, pd ProgressDisplay) *ProgressWriter {
 	return &ProgressWriter{
-		size: size,
-		b:    b,
+		size:    size,
+		b:       b,
+		display: pd,
 	}
 }
 
@@ -23,6 +27,8 @@ func (pw *ProgressWriter) Write(p []byte) (n int, err error) {
 	if err != nil {
 		return n, err
 	}
+
+	pw.display.DisplayProgreess(pw.Progress())
 
 	return n, nil
 }
