@@ -68,6 +68,11 @@ func processConnection(conn net.Conn, dest string) error {
 
 	JSONSize := binary.BigEndian.Uint32(JSONSizeBytes[:])
 
+	if JSONSize > 4096 {
+		ErrJSONTooLarge := errors.New("JSON metadata exceeds maximum allowed size")
+		return ErrJSONTooLarge
+	}
+
 	fmt.Println("JSON size received: ", JSONSize)
 
 	JSONBytes := make([]byte, JSONSize)
@@ -83,6 +88,24 @@ func processConnection(conn net.Conn, dest string) error {
 	if err != nil {
 		return err
 	}
+
+	metadata.Name = strings.TrimSpace(metadata.Name)
+
+	ErrInvalidFileName := errors.New("invalid file name")
+	switch metadata.Name {
+	case "", ".", "..", "\\", "/":
+		return ErrInvalidFileName
+	}
+	if metadata.Name != filepath.Base(metadata.Name) {
+		return ErrInvalidFileName
+	}
+	if !filepath.IsLocal(metadata.Name) {
+		return ErrInvalidFileName
+	}
+	if strings.ContainsAny(metadata.Name, `/\`) {
+		return ErrInvalidFileName
+	}
+
 	fmt.Println("JSON received successfully: ", metadata)
 
 	ack := byte(0x00)
@@ -101,10 +124,7 @@ func processConnection(conn net.Conn, dest string) error {
 }
 
 func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
-	var buffer [32768]byte
-	var accumulator uint64 = 0
-
-	fileName := filepath.Base(filepath.Clean(metadata.Name))
+	fileName := filepath.Base(metadata.Name)
 	filePath := filepath.Join(dest, fileName)
 
 	tempFile, err := os.CreateTemp(dest, "")
@@ -122,14 +142,11 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
 	}()
 
 	hash := sha256.New()
+	var buffer [32768]byte
+	var accumulator uint64 = 0
 
 	for accumulator < metadata.FileSize {
-		var bufferLimit int
-		if metadata.FileSize-accumulator < 32768 {
-			bufferLimit = int(metadata.FileSize - accumulator)
-		} else {
-			bufferLimit = 32768
-		}
+		bufferLimit := min(metadata.FileSize-accumulator, 32768)
 
 		n, err := conn.Read(buffer[:bufferLimit])
 		if err != nil {
@@ -154,7 +171,7 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
 	localFileHash := hash.Sum(nil)
 
 	var remoteFileHash [32]byte
-	_, err = conn.Read(remoteFileHash[:32])
+	_, err = io.ReadFull(conn, remoteFileHash[:])
 	if err != nil {
 		return err
 	}
@@ -221,7 +238,7 @@ func nextAvailablePath(fullPath string) (string, error) {
 }
 
 func fileExists(path string) (bool, error) {
-	_, err := os.Stat(path)
+	_, err := os.Lstat(path)
 	if err == nil {
 		return true, nil
 	}
