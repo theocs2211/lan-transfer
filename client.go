@@ -12,7 +12,7 @@ import (
 	"os"
 )
 
-func send(address, filePath string) error {
+func send(ip net.IP, filePath string) error {
 	file, err := os.Open(filePath)
 	if err != nil {
 		return err
@@ -31,7 +31,12 @@ func send(address, filePath string) error {
 		FileSize: uint64(fileStat.Size()),
 	}
 
-	conn, err3 := net.Dial("tcp", address)
+	addr := &net.TCPAddr{
+		IP:   ip,
+		Port: 8080,
+	}
+
+	conn, err3 := net.DialTCP("tcp", nil, addr)
 	if err3 != nil {
 		return err3
 	}

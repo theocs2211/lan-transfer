@@ -31,8 +31,8 @@ func main() {
 			os.Exit(1)
 		}
 	case "send":
-		if len(os.Args) < 4 {
-			fmt.Println("Error: Missing required arguments <ip> <file path> for 'send'.\n\nUsage:\n   app send <ip> <file path>")
+		if len(os.Args) < 3 {
+			fmt.Println("Error: Missing required arguments <file path> for 'send'.\n\nUsage:\n   app send <file path>")
 			os.Exit(1)
 		}
 
@@ -42,9 +42,12 @@ func main() {
 			os.Exit(1)
 		}
 
-		fmt.Println(devices)
+		ip, err := selectDevice(devices)
+		if err != nil {
+			fmt.Println("Error: ", err)
+		}
 
-		err = send(os.Args[2], os.Args[3])
+		err = send(ip, os.Args[2])
 		if err != nil {
 			fmt.Println("Error: ", err)
 			os.Exit(1)

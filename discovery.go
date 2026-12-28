@@ -22,8 +22,6 @@ func receiveDiscovery() error {
 
 	var data [1024]byte
 
-	fmt.Println(discoverBroadcast())
-
 	for {
 		n, addr, err := udpConn.ReadFromUDP(data[:])
 		if err != nil {
@@ -37,7 +35,7 @@ func receiveDiscovery() error {
 	}
 }
 
-func sendDiscovery() (map[string]struct{}, error) {
+func sendDiscovery() ([]net.IP, error) {
 	ips, err := discoverBroadcast()
 	if err != nil {
 		return nil, err
@@ -84,7 +82,16 @@ func sendDiscovery() (map[string]struct{}, error) {
 		}
 	}
 
-	return devices, nil
+	var devicesIps []net.IP
+
+	for ip := range devices {
+		parsedIP := net.ParseIP(ip)
+		if parsedIP != nil {
+			devicesIps = append(devicesIps, parsedIP.To4())
+		}
+	}
+
+	return devicesIps, nil
 }
 
 func discoverBroadcast() ([]net.IP, error) {
