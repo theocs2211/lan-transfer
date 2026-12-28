@@ -18,6 +18,13 @@ func main() {
 			os.Exit(1)
 		}
 
+		go func() {
+			if err := receiveDiscovery(); err != nil {
+				fmt.Println("Error: ", err)
+				os.Exit(1)
+			}
+		}()
+
 		err := receive(os.Args[2])
 		if err != nil {
 			fmt.Println("Error: ", err)
@@ -29,7 +36,15 @@ func main() {
 			os.Exit(1)
 		}
 
-		err := send(os.Args[2], os.Args[3])
+		devices, err := sendDiscovery()
+		if err != nil {
+			fmt.Println("Error: ", err)
+			os.Exit(1)
+		}
+
+		fmt.Println(devices)
+
+		err = send(os.Args[2], os.Args[3])
 		if err != nil {
 			fmt.Println("Error: ", err)
 			os.Exit(1)
