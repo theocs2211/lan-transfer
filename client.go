@@ -12,7 +12,41 @@ import (
 	"os"
 )
 
-func send(ip net.IP, filePath string) error {
+func sendFiles(ip net.IP, files []string) error {
+	addr := &net.TCPAddr{
+		IP:   ip,
+		Port: 8080,
+	}
+
+	conn, err := net.DialTCP("tcp", nil, addr)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = conn.Close()
+	}()
+
+	_, err = io.WriteString(conn, protocolName)
+	if err != nil {
+		return err
+	}
+
+	err = binary.Write(conn, binary.BigEndian, uint16(len(files)))
+	if err != nil {
+		return err
+	}
+
+	for _, file := range files {
+		err := sendFile(conn, file)
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func sendFile(conn net.Conn, filePath string) error {
 	file, err := os.Open(filePath)
 	if err != nil {
 		return err
@@ -21,9 +55,9 @@ func send(ip net.IP, filePath string) error {
 		_ = file.Close()
 	}()
 
-	fileStat, err2 := file.Stat()
-	if err2 != nil {
-		return err2
+	fileStat, err := file.Stat()
+	if err != nil {
+		return err
 	}
 
 	metadata := FileMetadata{
@@ -31,42 +65,21 @@ func send(ip net.IP, filePath string) error {
 		FileSize: uint64(fileStat.Size()),
 	}
 
-	addr := &net.TCPAddr{
-		IP:   ip,
-		Port: 8080,
+	JSONBytes, err := json.Marshal(metadata)
+	if err != nil {
+		return err
 	}
 
-	conn, err3 := net.DialTCP("tcp", nil, addr)
-	if err3 != nil {
-		return err3
-	}
-	defer func() {
-		_ = conn.Close()
-	}()
+	JSONSize := uint16(len(JSONBytes))
 
-	_, err4 := io.WriteString(conn, protocolName)
-	if err4 != nil {
-		return err4
+	err = binary.Write(conn, binary.BigEndian, JSONSize)
+	if err != nil {
+		return err
 	}
 
-	JSONBytes, err5 := json.Marshal(metadata)
-	if err5 != nil {
-		return err5
-	}
-
-	JSONSize := uint32(len(JSONBytes))
-	var JSONSizeBytes [4]byte
-
-	binary.BigEndian.PutUint32(JSONSizeBytes[:], JSONSize)
-
-	_, err6 := io.Copy(conn, bytes.NewReader(JSONSizeBytes[:]))
-	if err6 != nil {
-		return err6
-	}
-
-	_, err7 := io.Copy(conn, bytes.NewReader(JSONBytes))
-	if err7 != nil {
-		return err7
+	_, err = io.Copy(conn, bytes.NewReader(JSONBytes))
+	if err != nil {
+		return err
 	}
 
 	hash := sha256.New()
@@ -79,21 +92,21 @@ func send(ip net.IP, filePath string) error {
 
 	writers := io.MultiWriter(progressWriter, hash)
 
-	_, err8 := io.Copy(writers, file)
-	if err8 != nil {
-		return err8
+	_, err = io.Copy(writers, file)
+	if err != nil {
+		return err
 	}
 
-	_, err9 := io.Copy(conn, bytes.NewReader(hash.Sum(nil)))
-	if err9 != nil {
-		return err9
+	_, err = io.Copy(conn, bytes.NewReader(hash.Sum(nil)))
+	if err != nil {
+		return err
 	}
 
 	var ack [1]byte
 
-	_, err10 := conn.Read(ack[:])
-	if err10 != nil {
-		return err10
+	_, err = conn.Read(ack[:])
+	if err != nil {
+		return err
 	}
 
 	switch ack[0] {

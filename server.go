@@ -58,64 +58,75 @@ func processConnection(conn net.Conn, dest string) error {
 		return ErrInvalidMagicBytes
 	}
 
-	var JSONSizeBytes [4]byte
-
-	_, err = io.ReadFull(conn, JSONSizeBytes[:])
+	var fileCount uint16
+	err = binary.Read(conn, binary.BigEndian, &fileCount)
 	if err != nil {
 		return err
 	}
 
-	JSONSize := binary.BigEndian.Uint32(JSONSizeBytes[:])
+	for i := 0; i < int(fileCount); i++ {
+		var JSONSize uint16
+		err = binary.Read(conn, binary.BigEndian, &JSONSize)
+		if err != nil {
+			return err
+		}
 
-	if JSONSize > 4096 {
-		ErrJSONTooLarge := errors.New("JSON metadata exceeds maximum allowed size")
-		return ErrJSONTooLarge
+		if JSONSize > 4096 {
+			ErrJSONTooLarge := errors.New("JSON metadata exceeds maximum allowed size")
+			return ErrJSONTooLarge
+		}
+
+		JSONBytes := make([]byte, JSONSize)
+
+		_, err = io.ReadFull(conn, JSONBytes)
+		if err != nil {
+			return err
+		}
+
+		var metadata FileMetadata
+
+		err = json.Unmarshal(JSONBytes, &metadata)
+		if err != nil {
+			return err
+		}
+
+		metadata.Name = strings.TrimSpace(metadata.Name)
+
+		ErrInvalidFileName := errors.New("invalid file name")
+		switch metadata.Name {
+		case "", ".", "..", "\\", "/":
+			return ErrInvalidFileName
+		}
+		if metadata.Name != filepath.Base(metadata.Name) {
+			return ErrInvalidFileName
+		}
+		if !filepath.IsLocal(metadata.Name) {
+			return ErrInvalidFileName
+		}
+		if strings.ContainsAny(metadata.Name, `/\`) {
+			return ErrInvalidFileName
+		}
+
+		ack := byte(0x00)
+
+		err1 := receiveFile(dest, metadata, conn)
+		if err1 == nil {
+			ack = 0x01
+		}
+
+		_, err = conn.Write([]byte{ack})
+		if err != nil {
+			return errors.Join(err, err1)
+		}
+
+		if err1 != nil {
+			return err1
+		}
 	}
 
-	JSONBytes := make([]byte, JSONSize)
+	fmt.Println()
 
-	_, err = io.ReadFull(conn, JSONBytes)
-	if err != nil {
-		return err
-	}
-
-	var metadata FileMetadata
-
-	err = json.Unmarshal(JSONBytes, &metadata)
-	if err != nil {
-		return err
-	}
-
-	metadata.Name = strings.TrimSpace(metadata.Name)
-
-	ErrInvalidFileName := errors.New("invalid file name")
-	switch metadata.Name {
-	case "", ".", "..", "\\", "/":
-		return ErrInvalidFileName
-	}
-	if metadata.Name != filepath.Base(metadata.Name) {
-		return ErrInvalidFileName
-	}
-	if !filepath.IsLocal(metadata.Name) {
-		return ErrInvalidFileName
-	}
-	if strings.ContainsAny(metadata.Name, `/\`) {
-		return ErrInvalidFileName
-	}
-
-	ack := byte(0x00)
-
-	err1 := receiveFile(dest, metadata, conn)
-	if err1 == nil {
-		ack = 0x01
-	}
-
-	_, err = conn.Write([]byte{ack})
-	if err != nil {
-		return errors.Join(err, err1)
-	}
-
-	return err1
+	return nil
 }
 
 func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
@@ -208,7 +219,6 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
 	success = true
 
 	fmt.Println("File received successfully in", finalPath)
-	fmt.Println("")
 
 	return nil
 }

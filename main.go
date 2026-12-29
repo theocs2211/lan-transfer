@@ -7,7 +7,7 @@ import (
 
 func main() {
 	if len(os.Args) < 2 {
-		fmt.Println("Error: No command specified.\n\nUsage:\n   app receive\n   app send <ip>")
+		fmt.Println("Error: No command specified.\n\nUsage:\n   app receive <destination>\n   app send <file1> [file2 ...]")
 		os.Exit(1)
 	}
 
@@ -32,7 +32,7 @@ func main() {
 		}
 	case "send":
 		if len(os.Args) < 3 {
-			fmt.Println("Error: Missing required arguments <file path> for 'send'.\n\nUsage:\n   app send <file path>")
+			fmt.Println("Error: Missing required arguments <file> for 'send'.\n\nUsage:\n   app send <file1> [file2 ...]")
 			os.Exit(1)
 		}
 
@@ -47,13 +47,13 @@ func main() {
 			fmt.Println("Error: ", err)
 		}
 
-		err = send(ip, os.Args[2])
+		err = sendFiles(ip, os.Args[2:])
 		if err != nil {
 			fmt.Println("Error: ", err)
 			os.Exit(1)
 		}
 	default:
-		fmt.Println("Error: Invalid command specified.\n\nUsage:\n   app receive\n   app send <ip>")
+		fmt.Println("Error: Invalid command specified.\n\nUsage:\n   app receive <destination>\n   app send <file1> [file2 ...]")
 		os.Exit(1)
 	}
 }
