@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 )
 
 func sendFiles(ip net.IP, files []string) error {
@@ -36,12 +37,22 @@ func sendFiles(ip net.IP, files []string) error {
 		return err
 	}
 
-	for _, file := range files {
+	fileWord := "files"
+	if len(files) == 1 {
+		fileWord = "file"
+	}
+	fmt.Println("Sending", len(files), fileWord, "to", ip)
+
+	for i, file := range files {
+		fmt.Printf("\n[%d/%d] %s\n", i+1, len(files), filepath.Base(file))
+
 		err := sendFile(conn, file)
 		if err != nil {
 			return err
 		}
 	}
+
+	fmt.Println("\nTransfer completed:", len(files), fileWord, "sent successfully.")
 
 	return nil
 }

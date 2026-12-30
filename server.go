@@ -64,6 +64,12 @@ func processConnection(conn net.Conn, dest string) error {
 		return err
 	}
 
+	fileWord := "files"
+	if fileCount == 1 {
+		fileWord = "file"
+	}
+	fmt.Println("Receiving", fileCount, fileWord)
+
 	for i := 0; i < int(fileCount); i++ {
 		var JSONSize uint16
 		err = binary.Read(conn, binary.BigEndian, &JSONSize)
@@ -109,6 +115,8 @@ func processConnection(conn net.Conn, dest string) error {
 
 		ack := byte(0x00)
 
+		fmt.Printf("\n[%d/%d] %s\n", i+1, fileCount, metadata.Name)
+
 		err1 := receiveFile(dest, metadata, conn)
 		if err1 == nil {
 			ack = 0x01
@@ -124,7 +132,7 @@ func processConnection(conn net.Conn, dest string) error {
 		}
 	}
 
-	fmt.Println()
+	fmt.Println("\nTransfer completed:", fileCount, fileWord, "received successfully.\n\n")
 
 	return nil
 }

@@ -21,7 +21,7 @@ func selectDevice(devices []net.IP) (net.IP, error) {
 	scanner := bufio.NewScanner(os.Stdin)
 
 	fmt.Print("\nSelect a device: ")
-	defer fmt.Println()
+	defer fmt.Print("\033[2J\033[H")
 
 	errFailedToReadInput := errors.New("failed to read user input")
 	if scanner.Scan() {
