@@ -117,7 +117,16 @@ func processConnection(conn net.Conn, dest string) error {
 
 		fmt.Printf("\n[%d/%d] %s\n", i+1, fileCount, metadata.Name)
 
-		err1 := receiveFile(dest, metadata, conn)
+		var fileDest string
+
+		if metadata.RelativePath == "" {
+			fileDest = dest
+		} else {
+			fileDest = filepath.Join(dest, metadata.RelativePath)
+		}
+		fmt.Println(fileDest)
+
+		err1 := receiveFile(fileDest, metadata, conn)
 		if err1 == nil {
 			ack = 0x01
 		}
@@ -138,7 +147,10 @@ func processConnection(conn net.Conn, dest string) error {
 }
 
 func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
-	filePath := filepath.Join(dest, metadata.Name)
+	err := os.MkdirAll(dest, 0o755)
+	if err != nil {
+		return err
+	}
 
 	tempFile, err := os.CreateTemp(dest, "")
 	if err != nil {
@@ -201,32 +213,19 @@ func receiveFile(dest string, metadata FileMetadata, conn net.Conn) error {
 		return ErrHashMismatch
 	}
 
-	exists, err4 := fileExists(filePath)
-	if err4 != nil {
-		return err4
+	filePath, err := nextAvailablePath(filepath.Join(dest, metadata.Name))
+	if err != nil {
+		return err
 	}
 
-	var finalPath string
-
-	if !exists {
-		finalPath = filePath
-	} else {
-		nextPath, err := nextAvailablePath(filePath)
-		if err != nil {
-			return err
-		}
-
-		finalPath = nextPath
-	}
-
-	err = os.Rename(tempFile.Name(), finalPath)
+	err = os.Rename(tempFile.Name(), filePath)
 	if err != nil {
 		return err
 	}
 
 	success = true
 
-	fmt.Println("File received successfully in", finalPath)
+	fmt.Println("File received successfully in", filePath)
 
 	return nil
 }
@@ -246,12 +245,13 @@ func nextAvailablePath(fullPath string) (string, error) {
 
 	for n := 1; ; n++ {
 		candidate := filepath.Join(dir, fmt.Sprintf("%s (%d)%s", base, n, ext))
-		_, err := os.Stat(candidate)
-		if errors.Is(err, os.ErrNotExist) {
-			return candidate, nil
-		}
+		exists, err := fileExists(candidate)
 		if err != nil {
 			return "", err
+		}
+
+		if !exists {
+			return candidate, nil
 		}
 	}
 }

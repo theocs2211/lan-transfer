@@ -13,7 +13,12 @@ import (
 	"path/filepath"
 )
 
-func sendFiles(ip net.IP, files []string) error {
+type FileEntry struct {
+	Path         string
+	RelativePath string
+}
+
+func sendFiles(ip net.IP, entries []string) error {
 	addr := &net.TCPAddr{
 		IP:   ip,
 		Port: 8080,
@@ -32,6 +37,29 @@ func sendFiles(ip net.IP, files []string) error {
 		return err
 	}
 
+	var files []FileEntry
+
+	for _, entry := range entries {
+		info, err := os.Lstat(entry)
+		if err != nil {
+			return err
+		}
+
+		if info.IsDir() {
+			dirFiles, err := listFilesRecursively(entry)
+			if err != nil {
+				return err
+			}
+
+			files = append(files, dirFiles...)
+		} else {
+			files = append(files, FileEntry{
+				Path:         entry,
+				RelativePath: "",
+			})
+		}
+	}
+
 	err = binary.Write(conn, binary.BigEndian, uint16(len(files)))
 	if err != nil {
 		return err
@@ -44,7 +72,7 @@ func sendFiles(ip net.IP, files []string) error {
 	fmt.Println("Sending", len(files), fileWord, "to", ip)
 
 	for i, file := range files {
-		fmt.Printf("\n[%d/%d] %s\n", i+1, len(files), filepath.Base(file))
+		fmt.Printf("\n[%d/%d] %s\n", i+1, len(files), filepath.Base(file.Path))
 
 		err := sendFile(conn, file)
 		if err != nil {
@@ -57,8 +85,8 @@ func sendFiles(ip net.IP, files []string) error {
 	return nil
 }
 
-func sendFile(conn net.Conn, filePath string) error {
-	file, err := os.Open(filePath)
+func sendFile(conn net.Conn, fileEntry FileEntry) error {
+	file, err := os.Open(fileEntry.Path)
 	if err != nil {
 		return err
 	}
@@ -72,8 +100,9 @@ func sendFile(conn net.Conn, filePath string) error {
 	}
 
 	metadata := FileMetadata{
-		Name:     fileStat.Name(),
-		FileSize: uint64(fileStat.Size()),
+		Name:         fileStat.Name(),
+		FileSize:     uint64(fileStat.Size()),
+		RelativePath: fileEntry.RelativePath,
 	}
 
 	JSONBytes, err := json.Marshal(metadata)
@@ -132,4 +161,35 @@ func sendFile(conn net.Conn, filePath string) error {
 	}
 
 	return nil
+}
+
+func listFilesRecursively(directoryPath string) ([]FileEntry, error) {
+	entries, err := os.ReadDir(directoryPath)
+	if err != nil {
+		return nil, err
+	}
+
+	var files []FileEntry
+
+	for _, entry := range entries {
+		if entry.IsDir() {
+			dirFiles, err := listFilesRecursively(filepath.Join(directoryPath, entry.Name()))
+			if err != nil {
+				return nil, err
+			}
+
+			for i, file := range dirFiles {
+				dirFiles[i] = FileEntry{Path: file.Path, RelativePath: filepath.Join(filepath.Base(directoryPath), file.RelativePath)}
+			}
+
+			files = append(files, dirFiles...)
+		} else {
+			files = append(files, FileEntry{
+				Path:         filepath.Join(directoryPath, entry.Name()),
+				RelativePath: filepath.Base(directoryPath),
+			})
+		}
+	}
+
+	return files, nil
 }
