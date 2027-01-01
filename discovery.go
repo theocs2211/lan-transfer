@@ -61,24 +61,22 @@ func sendDiscovery() ([]net.IP, error) {
 	var data [1024]byte
 	devices := make(map[string]struct{})
 
-	for len(devices) == 0 {
-		err = udpConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	err = udpConn.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if err != nil {
+		return nil, err
+	}
+
+	for {
+		n, addr, err := udpConn.ReadFromUDP(data[:])
 		if err != nil {
+			if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
+				break
+			}
 			return nil, err
 		}
 
-		for {
-			n, addr, err := udpConn.ReadFromUDP(data[:])
-			if err != nil {
-				if netErr, ok := err.(net.Error); ok && netErr.Timeout() {
-					break
-				}
-				return nil, err
-			}
-
-			if string(data[:n]) == "LAN_TRANSFER_OFFER" {
-				devices[addr.IP.String()] = struct{}{}
-			}
+		if string(data[:n]) == "LAN_TRANSFER_OFFER" {
+			devices[addr.IP.String()] = struct{}{}
 		}
 	}
 
