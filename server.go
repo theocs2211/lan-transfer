@@ -70,6 +70,8 @@ func processConnection(conn net.Conn, dest string) error {
 	}
 	fmt.Println("Receiving", fileCount, fileWord)
 
+	createdDirs := make(map[string]string)
+
 	for i := 0; i < int(fileCount); i++ {
 		var JSONSize uint16
 		err = binary.Read(conn, binary.BigEndian, &JSONSize)
@@ -122,7 +124,21 @@ func processConnection(conn net.Conn, dest string) error {
 		if metadata.RelativePath == "" {
 			fileDest = dest
 		} else {
-			fileDest = filepath.Join(dest, metadata.RelativePath)
+			root, remainingPath, _ := strings.Cut(filepath.ToSlash(metadata.RelativePath), "/")
+			var newPath string
+
+			if newDir, exists := createdDirs[root]; exists {
+				newPath = filepath.Join(dest, newDir)
+			} else {
+				newPath, err = nextAvailablePath(filepath.Join(dest, root))
+				if err != nil {
+					return err
+				}
+
+				createdDirs[root] = filepath.Base(newPath)
+			}
+
+			fileDest = filepath.Join(newPath, remainingPath)
 		}
 		fmt.Println(fileDest)
 
